@@ -1,0 +1,3 @@
+Virtual Environment: .\venv\Scripts\activate
+
+run: uvicorn main:app --reload

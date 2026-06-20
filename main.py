@@ -1,5 +1,5 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException, Header
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 import librosa
 import numpy as np
 import joblib
@@ -52,8 +52,30 @@ async def detect_voice(
         if len(audio_bytes) == 0:
             raise HTTPException(status_code=400, detail="खाली फाइल")
         
-        # लिबरोसा से लोड करो
-        audio_data, sr = librosa.load(io.BytesIO(audio_bytes), sr=16000, duration=10)
+        import tempfile
+        import os
+        
+        # Save to a temporary file because librosa (soundfile) cannot read m4a/mp3 from memory
+        file_ext_with_dot = os.path.splitext(audio.filename)[1]
+        with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext_with_dot) as tmp_file:
+            tmp_file.write(audio_bytes)
+            tmp_file_path = tmp_file.name
+            
+        try:
+            import audioread
+            # लिबरोसा से लोड करो
+            audio_data, sr = librosa.load(tmp_file_path, sr=16000, duration=10)
+        except audioread.exceptions.NoBackendError:
+            raise HTTPException(status_code=400, detail="इस सिस्टम में FFmpeg इन्स्टॉल नहीं है। कृपया .m4a की बजाय .wav या .mp3 फ़ाइल अपलोड करें।")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"फ़ाइल पढ़ने में त्रुटि: {str(e)}")
+        finally:
+            # Delete temporary file
+            if os.path.exists(tmp_file_path):
+                os.remove(tmp_file_path)
+            # Delete temporary file
+            if os.path.exists(tmp_file_path):
+                os.remove(tmp_file_path)
         
         # फीचर्स निकालो
         features = extract_features(audio_data, sr)
@@ -87,10 +109,14 @@ def extract_features(audio, sr):
     mfccs = librosa.feature.mfcc(y=audio, sr=sr, n_mfcc=13)
     return np.mean(mfccs, axis=1)
 
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return {}
+
 @app.get("/health")
 def health_check():
     return {"status": "ready", "model_loaded": MODEL is not None}
 
 @app.get("/")
 def root():
-    return {"message": "AI Voice Detection API", "docs": "/docs"}
+    return FileResponse("index.html")

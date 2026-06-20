@@ -1,0 +1,8 @@
+{
+  "name": "voice-detector",
+  "version": "1.0.0",
+  "description": "AI Voice Detector",
+  "scripts": {
+    "dev": ".\\venv\\Scripts\\python -m uvicorn main:app --reload"
+  }
+}
